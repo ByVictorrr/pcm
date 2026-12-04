@@ -1,5 +1,8 @@
-// Build Intel PCM on any EL8 agent. Socket count is detected at run time.
-// This job does not need 16 sockets. pcm-latency allows 64. pcm-memory allows 256.
+// Build Intel PCM on any EL8 agent and package a working RPM.
+// Socket count is detected at run time. This job does not need 16 sockets.
+// pcm-latency allows 64. pcm-memory allows 256.
+// CMAKE_INSTALL_PREFIX must be /usr at configure time so pcm-iio finds
+// /usr/share/pcm/opCode-*.txt after the RPM is installed.
 
 pipeline {
     agent {
@@ -15,7 +18,7 @@ pipeline {
         stage('deps') {
             steps {
                 sh '''
-                    dnf install -y gcc gcc-c++ cmake make openssl-devel git python3
+                    dnf install -y gcc gcc-c++ cmake make openssl-devel git python3 rpm-build binutils
                     git submodule update --init --recursive
                 '''
             }
@@ -42,24 +45,15 @@ PY
                 '''
             }
         }
-        stage('build') {
+        stage('rpm') {
             steps {
-                sh '''
-                    cmake -S . -B build \
-                      -DPCM_NO_STATIC_LIBASAN=ON \
-                      -DCMAKE_BUILD_TYPE=Release \
-                      -DCMAKE_INSTALL_PREFIX=/usr
-                    cmake --build build -j"$(nproc)"
-                    rm -rf stage
-                    DESTDIR="$PWD/stage" cmake --install build --prefix /usr
-                    ./build/bin/pcm-iio --version
-                '''
+                sh './scripts/build-el8-rpm.sh'
             }
         }
     }
     post {
         success {
-            archiveArtifacts artifacts: 'stage/**', fingerprint: true
+            archiveArtifacts artifacts: 'out/*.rpm', fingerprint: true
         }
     }
 }
